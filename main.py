@@ -42,9 +42,31 @@ def shorten_url(request: URLRequest):
 
 @app.get("/{code}")
 def redirect_to_url(code: str):
-    if code not in links:
+    conn = sqlite3.connect("links.db")
+    cursor = conn.cursor()
+    cursor.execute("SELECT original_url FROM links WHERE short_code = ?", (code,))
+    row = cursor.fetchone()
+    if row is None:
         raise HTTPException(status_code=404, detail="Short link not found")
-    return RedirectResponse(url=links[code])
+    else:
+        cursor.execute("UPDATE links SET click_count = click_count + 1 WHERE short_code = ?", (code,))
+    conn.commit()
+    conn.close()
+@app.get("/stats/{code}")
+def get_stats(code: str):
+    conn = sqlite3.connect("links.db")
+    cursor = conn.cursor()
+    cursor.execute("SELECT short_code, original_url, click_count FROM links WHERE short_code = ?", (code,))
+    row = cursor.fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Short link not found")
+    
+    conn.close()
+    return {
+        "short_code" : row[0],
+        "original_url" : row[1],
+        "click_count" : row[2]
+    }
 def init_db():
     conn = sqlite3.connect("links.db")
     conn.execute("""
@@ -52,7 +74,7 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             short_code TEXT UNIQUE,
             original_url TEXT ,
-            click_count INTEGER
+            click_count INTEGER DEFAULT 0
         )
     """)
     conn.commit()
